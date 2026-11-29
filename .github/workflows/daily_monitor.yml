@@ -31,10 +31,10 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           
-          # 🎯 关键修改：同时添加 CSV 和 JSONL 文件
-          git add crypto_history.csv crypto_major_history.jsonl
+          # 🎯 关键修改：同时添加 CSV 和 TXT 简报文件
+          git add crypto_history.csv crypto_major_history.txt
           
           # 只有当文件有更新时才执行 commit
-          git diff --staged --quiet || git commit -m "📊 Daily update: crypto CSV & major JSONL"
+          git diff --staged --quiet || git commit -m "📊 Daily update: crypto CSV & major TXT report"
           
           git push
