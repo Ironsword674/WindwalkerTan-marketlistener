@@ -21,7 +21,7 @@ import (
 const (
 	maxBytes          = 5 * 1024 * 1024
 	cryptoFileName    = "crypto_history.csv"
-	majorJsonFileName = "crypto_major_history.jsonl" 
+	majorTxtFileName  = "crypto_major_history.txt" 
 	intervalDays      = 1
 )
 
@@ -65,12 +65,6 @@ type CoinData struct {
 	MarketCapChange1d *float64 `json:"market_cap_change_percentage_24h"`
 }
 
-type DailyMajorRecord struct {
-	Timestamp string     `json:"采集时间_UTC+8"`
-	Category  string     `json:"类别"`
-	Coins     []CoinData `json:"主流币种数据"`
-}
-
 func main() {
 	loc := time.FixedZone("UTC+8", 8*3600)
 	p := message.NewPrinter(language.English)
@@ -82,9 +76,9 @@ func main() {
 	isCI := os.Getenv("GITHUB_ACTIONS") == "true"
 
 	fmt.Println("================================================================================")
-	fmt.Println(" 🌍 全球加密资产全景监控程序 (v9.2 双轨输出版)")
+	fmt.Println(" 🌍 全球加密资产全景监控程序 (v9.3 易读简报版)")
 	fmt.Printf(" 💾 完整历史数据 (含小币种) 保存至: %s\n", cryptoFileName)
-	fmt.Printf(" 💾 主流币种快照 (JSONL格式) 保存至: %s\n", majorJsonFileName)
+	fmt.Printf(" 💾 主流币种每日简报 (TXT格式) 保存至: %s\n", majorTxtFileName)
 	if isCI {
 		fmt.Println(" 🤖 运行模式: GitHub Actions (单次执行后自动退出)")
 	} else {
@@ -312,30 +306,37 @@ func fetchAndSaveCryptoData(p *message.Printer, caser cases.Caser, loc *time.Loc
 		}
 	}
 
-	jsonRecord := DailyMajorRecord{
-		Timestamp: nowStr,
-		Category:  "Crypto_Major",
-		Coins:     majorResults,
-	}
+	var txtBuilder strings.Builder
+	txtBuilder.WriteString("\n========================================\n")
+	txtBuilder.WriteString(fmt.Sprintf("📅 采集时间: %s (UTC+8)\n", nowStr))
+	txtBuilder.WriteString("📊 类别: Crypto_Major (主流币种快照)\n")
+	txtBuilder.WriteString("========================================\n")
 
-	jsonData, err := json.Marshal(jsonRecord)
+	for i, coin := range majorResults {
+		priceStr := p.Sprintf("$%.2f", coin.CurrentPrice)
+		changeStr := "N/A"
+		if coin.Change1d != nil {
+			changeStr = fmt.Sprintf("%+.2f%%", *coin.Change1d)
+		}
+		mcapStr := p.Sprintf("$%.0f", coin.MarketCap) 
+
+		txtBuilder.WriteString(fmt.Sprintf("%2d. %-15s | 价格: %10s | 24h: %7s | 市值: %15s\n",
+			i+1, strings.ToUpper(coin.Symbol), priceStr, changeStr, mcapStr))
+	}
+	txtBuilder.WriteString("----------------------------------------\n")
+
+	txtFile, err := os.OpenFile(majorTxtFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		fmt.Printf("❌ [JSON] 序列化主流币种数据失败: %v\n", err)
+		fmt.Printf("❌ [TXT] 无法打开 TXT 文件: %v\n", err)
 		return false
 	}
+	defer txtFile.Close()
 
-	jsonFile, err := os.OpenFile(majorJsonFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		fmt.Printf("❌ [JSON] 无法打开 JSON 文件: %v\n", err)
+	if _, err := txtFile.WriteString(txtBuilder.String()); err != nil {
+		fmt.Printf("❌ [TXT] 写入 TXT 文件失败: %v\n", err)
 		return false
 	}
-	defer jsonFile.Close()
-
-	if _, err := jsonFile.Write(append(jsonData, '\n')); err != nil {
-		fmt.Printf("❌ [JSON] 写入 JSON 文件失败: %v\n", err)
-		return false
-	}
-	fmt.Printf("💾 [JSON] 主流币种快照 (%d 个) 已成功追加至 %s\n", len(majorResults), majorJsonFileName)
+	fmt.Printf("💾 [TXT] 主流币种简报 (%d 个) 已成功追加至 %s\n", len(majorResults), majorTxtFileName)
 
 	return true
 }
